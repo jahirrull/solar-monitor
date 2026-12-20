@@ -1,0 +1,2556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ESP32 Solar & Battery EMS Monitor</title>
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS & THEME VARIABLES (Offline-First Zero-CDN Native Styling)
+       ========================================================================== */
+    :root {
+      --bg-app: #f4f6f9;
+      --bg-card: #ffffff;
+      --bg-card-subtle: #f8fafc;
+      --bg-pill: #f1f5f9;
+      --bg-pill-amber: #fff7ed;
+      --border-color: #e2e8f0;
+      --border-subtle: #f1f5f9;
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #94a3b8;
+      --accent-amber: #f59e0b;
+      --accent-amber-soft: #fef3c7;
+      --accent-green: #10b981;
+      --accent-green-soft: #d1fae5;
+      --accent-purple: #9333ea;
+      --accent-purple-soft: #f3e8ff;
+      --accent-blue: #0ea5e9;
+      --accent-blue-soft: #e0f2fe;
+      --accent-gray: #9ca3af;
+      --accent-red: #ef4444;
+      --accent-red-soft: #fee2e2;
+      --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 16px rgba(15, 23, 42, 0.08);
+      --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.14);
+      --radius-sm: 8px;
+      --radius-md: 14px;
+      --radius-lg: 20px;
+      --radius-full: 9999px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    body.dark-theme {
+      --bg-app: #0b0f13;
+      --bg-card: #121820;
+      --bg-card-subtle: #18202a;
+      --bg-pill: #1e293b;
+      --bg-pill-amber: rgba(245, 158, 11, 0.14);
+      --border-color: #24303f;
+      --border-subtle: #1b2430;
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --accent-amber: #fbbf24;
+      --accent-amber-soft: rgba(251, 191, 36, 0.16);
+      --accent-green: #22c55e;
+      --accent-green-soft: rgba(34, 197, 94, 0.16);
+      --accent-purple: #a855f7;
+      --accent-purple-soft: rgba(168, 85, 247, 0.16);
+      --accent-blue: #38bdf8;
+      --accent-blue-soft: rgba(56, 189, 248, 0.16);
+      --accent-gray: #64748b;
+      --accent-red: #f87171;
+      --accent-red-soft: rgba(248, 113, 113, 0.16);
+      --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.35);
+      --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.45);
+      --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.65);
+    }
+
+    /* ==========================================================================
+       RESET & BASE LAYOUT
+       ========================================================================== */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      line-height: 1.45;
+      min-height: 100vh;
+      transition: background-color 0.25s ease, color 0.25s ease;
+      overflow-x: hidden;
+    }
+
+    .app-shell {
+      max-width: 680px;
+      margin: 0 auto;
+      padding-bottom: 36px;
+    }
+
+    /* ==========================================================================
+       TOP HEADER & NAVIGATION TABS (Image 1 Style)
+       ========================================================================== */
+    .top-header {
+      background-color: var(--bg-card);
+      border-bottom: 1px solid var(--border-color);
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .header-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px 4px;
+    }
+
+    .brand-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-green);
+      box-shadow: 0 0 0 3px var(--accent-green-soft);
+      animation: pulseDot 2s infinite;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(0.85); }
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .icon-btn {
+      background: var(--bg-pill);
+      border: 1px solid var(--border-color);
+      color: var(--text-secondary);
+      border-radius: var(--radius-full);
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.2s ease;
+    }
+
+    .icon-btn:hover {
+      border-color: var(--accent-amber);
+      color: var(--text-primary);
+    }
+
+    .nav-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      padding: 0 8px;
+    }
+
+    .nav-tab {
+      background: transparent;
+      border: none;
+      padding: 12px 4px 10px;
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--text-muted);
+      cursor: pointer;
+      position: relative;
+      transition: color 0.2s ease;
+    }
+
+    .nav-tab.active {
+      color: var(--text-primary);
+      font-weight: 700;
+    }
+
+    .nav-tab.active::after {
+      content: "";
+      position: absolute;
+      bottom: 0;
+      left: 22%;
+      right: 22%;
+      height: 3px;
+      border-radius: 3px 3px 0 0;
+      background-color: var(--accent-amber);
+    }
+
+    .alarm-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 17px;
+      height: 17px;
+      padding: 0 4px;
+      font-size: 10px;
+      font-weight: 700;
+      border-radius: var(--radius-full);
+      background: var(--accent-red);
+      color: #fff;
+      margin-left: 4px;
+      vertical-align: middle;
+    }
+
+    /* ==========================================================================
+       EMS STATUS BAR (Image 1 Style)
+       ========================================================================== */
+    .ems-bar {
+      background-color: var(--bg-card);
+      margin: 12px 12px 0;
+      padding: 12px 16px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-color);
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .ems-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .ems-leaf {
+      width: 24px;
+      height: 24px;
+      color: #d97706;
+      flex-shrink: 0;
+    }
+
+    .ems-label {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .ems-pill {
+      background-color: var(--bg-pill-amber);
+      color: #d97706;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: var(--radius-full);
+    }
+
+    .ems-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+
+    .mode-select {
+      background: var(--bg-pill);
+      color: var(--text-primary);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-sm);
+      padding: 4px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      outline: none;
+    }
+
+    .ems-state-text {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-primary);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* ==========================================================================
+       POWER FLOW DIAGRAM CARD (Image 1 Core Visual)
+       ========================================================================== */
+    .flow-card {
+      background-color: var(--bg-card);
+      margin: 12px;
+      padding: 16px 14px 20px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-color);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .flow-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      padding: 0 4px;
+    }
+
+    .flow-card-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .hint-pill {
+      font-size: 11px;
+      color: var(--text-muted);
+      background: var(--bg-pill);
+      padding: 3px 9px;
+      border-radius: var(--radius-full);
+    }
+
+    /* Interactive Diagram Container */
+    .diagram-stage {
+      position: relative;
+      width: 100%;
+      max-width: 440px;
+      height: 390px;
+      margin: 4px auto 12px;
+      user-select: none;
+    }
+
+    .flow-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .flow-line-bg {
+      fill: none;
+      stroke: var(--border-color);
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .flow-line-active {
+      fill: none;
+      stroke-width: 2.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: stroke 0.3s ease, opacity 0.3s ease;
+    }
+
+    /* Node Positioning */
+    .flow-node {
+      position: absolute;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      cursor: pointer;
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .flow-node:hover {
+      transform: scale(1.04);
+    }
+
+    .flow-node:active {
+      transform: scale(0.97);
+    }
+
+    .node-pv {
+      top: 12px;
+      left: 8%;
+    }
+
+    .node-grid {
+      top: 12px;
+      right: 8%;
+    }
+
+    .node-inverter {
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -52%);
+    }
+
+    .node-inverter:hover {
+      transform: translate(-50%, -52%) scale(1.05);
+    }
+
+    .node-battery {
+      bottom: 8px;
+      left: 8%;
+    }
+
+    .node-load {
+      bottom: 30px;
+      right: 8%;
+    }
+
+    .node-circle {
+      width: 106px;
+      height: 106px;
+      border-radius: 50%;
+      background-color: var(--bg-card);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      box-shadow: var(--shadow-md);
+      transition: box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+
+    .node-circle.pv-ring {
+      border: 3.5px solid #fde68a;
+    }
+    .node-circle.pv-ring.active-ring {
+      border-color: #facc15;
+      box-shadow: 0 0 0 4px rgba(250, 204, 21, 0.15), var(--shadow-md);
+    }
+
+    .node-circle.grid-ring {
+      border: 3.5px solid #cbd5e1;
+    }
+    .node-circle.grid-ring.active-ring {
+      border-color: #3b82f6;
+      box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.15), var(--shadow-md);
+    }
+
+    .node-circle.battery-ring {
+      border: 3.5px solid #10b981;
+      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.12), var(--shadow-md);
+    }
+
+    .node-circle.load-ring {
+      border: 3.5px solid #a855f7;
+      box-shadow: 0 0 0 4px rgba(168, 85, 247, 0.12), var(--shadow-md);
+    }
+
+    .node-circle.inverter-ring {
+      width: 96px;
+      height: 96px;
+      border: 3.5px solid #ca8a04;
+      box-shadow: 0 0 0 5px rgba(202, 138, 4, 0.12), var(--shadow-md);
+    }
+
+    .node-icon {
+      width: 28px;
+      height: 28px;
+      margin-bottom: 4px;
+      color: var(--text-secondary);
+    }
+
+    .node-kw {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--text-primary);
+      letter-spacing: -0.3px;
+    }
+
+    .node-sub-val {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-top: 1px;
+    }
+
+    /* Battery mini visual inside circle */
+    .bat-mini-wrap {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      margin-bottom: 4px;
+    }
+
+    .bat-mini-body {
+      width: 34px;
+      height: 17px;
+      border: 1.8px solid var(--text-secondary);
+      border-radius: 3px;
+      padding: 1.5px;
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .bat-mini-body::after {
+      content: "";
+      position: absolute;
+      right: -4px;
+      top: 4px;
+      width: 2.5px;
+      height: 6px;
+      background: var(--text-secondary);
+      border-radius: 0 2px 2px 0;
+    }
+
+    .bat-mini-fill {
+      height: 100%;
+      background: #10b981;
+      border-radius: 1.5px;
+      transition: width 0.4s ease;
+    }
+
+    .bat-mini-pct {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9px;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+
+    .node-tag-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 7px;
+    }
+
+    .node-tag {
+      background-color: var(--bg-pill);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 2px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .node-gear {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: var(--bg-pill-amber);
+      color: #d97706;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+    }
+
+    .battery-eta {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-muted);
+      margin-top: 3px;
+      white-space: nowrap;
+    }
+
+    .last-update-footer {
+      text-align: center;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 8px;
+      line-height: 1.5;
+    }
+
+    /* ==========================================================================
+       QUICK SUMMARY CARDS STRIP (Interactive Triggers Below Flow)
+       ========================================================================== */
+    .quick-cards-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin: 0 12px;
+    }
+
+    .summary-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 13px 14px;
+      box-shadow: var(--shadow-sm);
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+      position: relative;
+    }
+
+    .summary-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent-amber);
+      box-shadow: var(--shadow-md);
+    }
+
+    .summary-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .summary-card-val {
+      font-size: 20px;
+      font-weight: 800;
+      line-height: 1.15;
+      margin-bottom: 4px;
+    }
+
+    .summary-card-sub {
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .text-amber { color: #d97706; }
+    body.dark-theme .text-amber { color: #fbbf24; }
+    .text-green { color: #059669; }
+    body.dark-theme .text-green { color: #22c55e; }
+    .text-purple { color: #7e22ce; }
+    body.dark-theme .text-purple { color: #c084fc; }
+    .text-blue { color: #0284c7; }
+    body.dark-theme .text-blue { color: #38bdf8; }
+
+    /* ==========================================================================
+       DETAIL DRAWER / MODAL (Image 2 Rich Telemetry View on Click)
+       ========================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.58);
+      backdrop-filter: blur(4px);
+      z-index: 100;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      animation: fadeIn 0.2s ease;
+    }
+
+    @media (min-width: 640px) {
+      .modal-backdrop {
+        align-items: center;
+        padding: 20px;
+      }
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .detail-sheet {
+      background: var(--bg-card);
+      width: 100%;
+      max-width: 560px;
+      max-height: 90vh;
+      overflow-y: auto;
+      border-radius: 22px 22px 0 0;
+      border: 1px solid var(--border-color);
+      box-shadow: var(--shadow-lg);
+      padding: 18px 18px 28px;
+      animation: slideUp 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @media (min-width: 640px) {
+      .detail-sheet {
+        border-radius: 20px;
+      }
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(30px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .sheet-handle {
+      width: 38px;
+      height: 4px;
+      border-radius: 4px;
+      background: var(--border-color);
+      margin: 0 auto 14px;
+    }
+
+    @media (min-width: 640px) {
+      .sheet-handle { display: none; }
+    }
+
+    .sheet-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border-color);
+      margin-bottom: 16px;
+    }
+
+    .sheet-title {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+
+    .sheet-subtitle {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .close-btn {
+      background: var(--bg-pill);
+      border: 1px solid var(--border-color);
+      color: var(--text-secondary);
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      font-size: 18px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    /* Hero Banner inside Detail Modal (Matches Image 2 Top Card) */
+    .hero-metric-box {
+      background: var(--bg-card-subtle);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+
+    .hero-metric-box.green-tint {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(16, 185, 129, 0.03));
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+
+    .hero-metric-box.amber-tint {
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(245, 158, 11, 0.03));
+      border-color: rgba(245, 158, 11, 0.35);
+    }
+
+    .hero-metric-box.purple-tint {
+      background: linear-gradient(135deg, rgba(168, 85, 247, 0.12), rgba(168, 85, 247, 0.03));
+      border-color: rgba(168, 85, 247, 0.35);
+    }
+
+    .hero-metric-box.blue-tint {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.12), rgba(14, 165, 233, 0.03));
+      border-color: rgba(14, 165, 233, 0.35);
+    }
+
+    .hero-top-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+    }
+
+    .hero-big-val {
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      margin-bottom: 4px;
+    }
+
+    .hero-sub-line {
+      font-size: 13px;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    /* Key-Value Data Rows (Image 2 Style) */
+    .kv-list {
+      background: var(--bg-card-subtle);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 6px 14px;
+      margin-bottom: 14px;
+    }
+
+    .kv-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 9px 0;
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: 13.5px;
+    }
+
+    .kv-row:last-child {
+      border-bottom: none;
+    }
+
+    .kv-key {
+      color: var(--text-secondary);
+    }
+
+    .kv-val {
+      font-weight: 700;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Pack Switcher Tabs (Master DIP 0 vs Slave DIP 1) */
+    .pack-switcher {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      background: var(--bg-pill);
+      padding: 4px;
+      border-radius: var(--radius-md);
+      margin-bottom: 14px;
+    }
+
+    .pack-tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 9px 8px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .pack-tab-btn.active {
+      background: var(--bg-card);
+      color: var(--text-primary);
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* 16S Cell Voltages Bar Chart (Image 2 Exact Visual) */
+    .cells-panel {
+      background: var(--bg-card-subtle);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 14px;
+    }
+
+    .cells-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--text-secondary);
+      margin-bottom: 12px;
+    }
+
+    .cell-row {
+      display: grid;
+      grid-template-columns: 26px 1fr 62px;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 7px;
+      font-size: 12.5px;
+    }
+
+    .cell-row:last-child {
+      margin-bottom: 0;
+    }
+
+    .cell-idx {
+      font-family: var(--font-mono);
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .cell-track {
+      height: 12px;
+      background: var(--border-color);
+      border-radius: 4px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .cell-bar {
+      height: 100%;
+      border-radius: 4px;
+      background: linear-gradient(90deg, #0284c7, #22d3ee);
+      transition: width 0.35s ease, background 0.25s ease;
+    }
+
+    .cell-bar.cell-max {
+      background: linear-gradient(90deg, #d97706, #f59e0b);
+    }
+
+    .cell-bar.cell-min {
+      background: linear-gradient(90deg, #3b82f6, #6366f1);
+    }
+
+    .cell-volt {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      text-align: right;
+      color: var(--text-primary);
+      font-size: 12px;
+    }
+
+    /* ==========================================================================
+       OTHER MAIN TABS ('Device', 'Alarm', 'Info')
+       ========================================================================== */
+    .tab-view {
+      display: none;
+      padding: 12px;
+    }
+
+    .tab-view.active {
+      display: block;
+    }
+
+    .section-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      margin-bottom: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .section-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .device-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 0;
+      border-bottom: 1px solid var(--border-subtle);
+      gap: 10px;
+    }
+
+    .device-item:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .device-name {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .device-meta {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .status-pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: var(--radius-full);
+      white-space: nowrap;
+    }
+
+    .status-online {
+      background: var(--accent-green-soft);
+      color: var(--accent-green);
+    }
+
+    .status-warn {
+      background: var(--accent-amber-soft);
+      color: #d97706;
+    }
+
+    .status-danger {
+      background: var(--accent-red-soft);
+      color: var(--accent-red);
+    }
+
+    .code-box {
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      padding: 12px;
+      border-radius: var(--radius-sm);
+      overflow-x: auto;
+      line-height: 1.5;
+      margin-top: 8px;
+    }
+
+    .btn-primary {
+      background: var(--accent-amber);
+      color: #0f172a;
+      border: none;
+      border-radius: var(--radius-sm);
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .input-field {
+      width: 100%;
+      background: var(--bg-card-subtle);
+      border: 1px solid var(--border-color);
+      color: var(--text-primary);
+      border-radius: var(--radius-sm);
+      padding: 9px 12px;
+      font-size: 13px;
+      margin-top: 6px;
+      margin-bottom: 12px;
+    }
+
+    .toast-banner {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: var(--radius-full);
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: var(--shadow-lg);
+      z-index: 200;
+      transition: transform 0.25s ease;
+      pointer-events: none;
+    }
+
+    .toast-banner.show {
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Mini SVG Sparkline */
+    .sparkline-wrap {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    /* ==========================================================================
+       PV GENERATION ANALYTICS CARD & INTERACTIVE CHARTS
+       ========================================================================== */
+    .pv-analytics-card {
+      background-color: var(--bg-card);
+      margin: 12px 12px 0;
+      padding: 16px 14px 18px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-color);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .pv-analytics-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+
+    .pv-analytics-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pv-analytics-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .week-start-badge {
+      font-size: 10.5px;
+      font-weight: 700;
+      background: var(--bg-pill-amber);
+      color: #d97706;
+      padding: 2px 8px;
+      border-radius: var(--radius-full);
+    }
+
+    .tf-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      background: var(--bg-pill);
+      padding: 4px;
+      border-radius: var(--radius-md);
+      margin-bottom: 12px;
+    }
+
+    .tf-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 7px 6px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .tf-btn.active {
+      background: var(--bg-card);
+      color: #d97706;
+      box-shadow: var(--shadow-sm);
+    }
+
+    body.dark-theme .tf-btn.active {
+      color: #fbbf24;
+    }
+
+    .pv-kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .pv-kpi-pill {
+      background: var(--bg-card-subtle);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+    }
+
+    .pv-kpi-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      letter-spacing: 0.3px;
+    }
+
+    .pv-kpi-value {
+      font-size: 14.5px;
+      font-weight: 800;
+      color: var(--text-primary);
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pv-chart-box {
+      position: relative;
+      background: var(--bg-card-subtle);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px 10px 8px;
+      user-select: none;
+    }
+
+    .pv-tooltip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-sm);
+      padding: 6px 10px;
+      margin-bottom: 8px;
+      font-size: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .pv-tooltip-label {
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .pv-tooltip-metrics {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pv-svg-canvas {
+      width: 100%;
+      height: 195px;
+      display: block;
+      overflow: visible;
+    }
+
+    .chart-bar-hit {
+      cursor: pointer;
+      transition: opacity 0.15s ease;
+    }
+
+    .chart-bar-hit:hover {
+      opacity: 0.85;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ======================================================================
+         TOP HEADER & NAVIGATION TABS
+         ====================================================================== -->
+    <header class="top-header">
+      <div class="header-bar">
+        <div class="brand-title">
+          <span class="live-dot" id="connDot"></span>
+          <span>ESP32 EMS Monitor</span>
+        </div>
+        <div class="header-actions">
+          <button class="icon-btn" id="apiConfigBtn" title="Configure ESP32 JSON/WebSocket Endpoint">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
+              <path d="M1.42 9a16 16 0 0 1 21.16 0"></path>
+              <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+              <circle cx="12" cy="20" r="1"></circle>
+            </svg>
+            <span id="dataSourceLabel">Demo Live</span>
+          </button>
+          <button class="icon-btn" id="themeToggleBtn" title="Switch Light / Dark Theme">
+            <span id="themeIcon">🌙</span>
+          </button>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist">
+        <button class="nav-tab active" data-tab="overview">Overview</button>
+        <button class="nav-tab" data-tab="device">Device</button>
+        <button class="nav-tab" data-tab="alarm">Alarm<span class="alarm-badge" id="alarmBadgeCount">1</span></button>
+        <button class="nav-tab" data-tab="info">Info</button>
+      </nav>
+    </header>
+
+    <!-- ======================================================================
+         TAB 1: OVERVIEW (Image 1 Power Flow + Clickable Drill-Down Cards)
+         ====================================================================== -->
+    <main id="tab-overview" class="tab-view active" style="padding: 0;">
+      <!-- EMS Status Strip -->
+      <section class="ems-bar">
+        <div class="ems-left">
+          <svg class="ems-leaf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"></path>
+            <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"></path>
+          </svg>
+          <span class="ems-label">EMS</span>
+          <span class="ems-pill">Real-time Control</span>
+        </div>
+
+        <div class="ems-right">
+          <select id="simScenarioSelect" class="mode-select" title="Switch Live Telemetry Scenario">
+            <option value="solar_charge">Solar + Charge</option>
+            <option value="discharge">Night Discharge</option>
+            <option value="grid_bypass">Grid Bypass</option>
+            <option value="idle">Float / Idle</option>
+          </select>
+          <span class="ems-state-text" id="emsOnOffToggle" title="Toggle EMS Control">
+            <span id="emsPowerState">ON</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          </span>
+        </div>
+      </section>
+
+      <!-- Main Power Flow Diagram Card -->
+      <section class="flow-card">
+        <div class="flow-card-header">
+          <span class="flow-card-title">Power Flow</span>
+          <span class="hint-pill">Tap any node for details</span>
+        </div>
+
+        <div class="diagram-stage" id="diagramStage">
+          <!-- Animated Orthogonal Bus Lines (SVG) -->
+          <svg class="flow-svg" viewBox="0 0 400 380" preserveAspectRatio="none">
+            <!-- Base Static Tracks -->
+            <!-- PV (Top-Left) to Inverter (Center) -->
+            <path class="flow-line-bg" d="M 122 68 L 178 68 Q 190 68 190 80 L 190 144" />
+            <!-- Grid (Top-Right) to Inverter (Center) -->
+            <path class="flow-line-bg" d="M 278 68 L 222 68 Q 210 68 210 80 L 210 144" />
+            <!-- Inverter (Center) to Battery (Bottom-Left) -->
+            <path class="flow-line-bg" d="M 190 228 L 190 292 Q 190 304 178 304 L 122 304" />
+            <!-- Inverter (Center) to Load (Bottom-Right) -->
+            <path class="flow-line-bg" d="M 210 228 L 210 292 Q 210 304 222 304 L 278 304" />
+
+            <!-- Active Colored Tracks -->
+            <path id="pathPvActive" class="flow-line-active" stroke="#facc15" d="M 122 68 L 178 68 Q 190 68 190 80 L 190 144" />
+            <path id="pathGridActive" class="flow-line-active" stroke="#3b82f6" d="M 278 68 L 222 68 Q 210 68 210 80 L 210 144" />
+            <path id="pathBatActive" class="flow-line-active" stroke="#10b981" d="M 190 228 L 190 292 Q 190 304 178 304 L 122 304" />
+            <path id="pathLoadActive" class="flow-line-active" stroke="#a855f7" d="M 210 228 L 210 292 Q 210 304 222 304 L 278 304" />
+
+            <!-- Animated Energy Flow Dots -->
+            <circle id="dotPv" r="4.5" fill="#eab308" />
+            <circle id="dotGrid" r="4.5" fill="#2563eb" />
+            <circle id="dotBat" r="4.5" fill="#059669" />
+            <circle id="dotLoad" r="4.5" fill="#9333ea" />
+          </svg>
+
+          <!-- TOP-LEFT NODE: PV (PZEM-017) -->
+          <div class="flow-node node-pv" onclick="openDetailModal('pv')">
+            <div class="node-circle pv-ring active-ring" id="ringPv">
+              <svg class="node-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <circle cx="8" cy="8" r="3.5"></circle>
+                <path d="M8 2v1.5M8 12.5V14M2 8h1.5M12.5 8H14M3.8 3.8l1 1M11.2 11.2l1 1M11.2 4.8l1-1M3.8 12.2l1-1"></path>
+                <polygon points="9 13 20 13 22 20 7 20 9 13"></polygon>
+                <line x1="14.5" y1="13" x2="14.5" y2="20"></line>
+                <line x1="8" y1="16.5" x2="21" y2="16.5"></line>
+              </svg>
+              <div class="node-kw" id="flowPvKw">1.84kW</div>
+              <div class="node-sub-val" id="flowPvVolt">118.4V</div>
+            </div>
+            <div class="node-tag-row">
+              <span class="node-tag">PV</span>
+            </div>
+          </div>
+
+          <!-- TOP-RIGHT NODE: GRID (PZEM-016 #1) -->
+          <div class="flow-node node-grid" onclick="openDetailModal('grid')">
+            <div class="node-circle grid-ring" id="ringGrid">
+              <svg class="node-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M12 2v20"></path>
+                <path d="M8 6h8"></path>
+                <path d="M6 11h12"></path>
+                <path d="M9 6l-3 16"></path>
+                <path d="M15 6l3 16"></path>
+                <path d="M7.5 16h9"></path>
+              </svg>
+              <div class="node-kw" id="flowGridKw">0kW</div>
+              <div class="node-sub-val" id="flowGridVolt">230.2V</div>
+            </div>
+            <div class="node-tag-row">
+              <span class="node-tag">Grid</span>
+            </div>
+          </div>
+
+          <!-- CENTER NODE: HYBRID INVERTER HUB -->
+          <div class="flow-node node-inverter" onclick="openDetailModal('inverter')">
+            <div class="node-circle inverter-ring">
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="5" y="3" width="14" height="18" rx="2.5"></rect>
+                <path d="M12.5 7.5L9.5 12h5l-3 4.5"></path>
+                <line x1="8" y1="18.5" x2="16" y2="18.5"></line>
+              </svg>
+            </div>
+          </div>
+
+          <!-- BOTTOM-LEFT NODE: BATTERY BANK (2x JK BMS) -->
+          <div class="flow-node node-battery" onclick="openDetailModal('battery')">
+            <div class="node-circle battery-ring" id="ringBat">
+              <div class="bat-mini-wrap">
+                <div class="bat-mini-body">
+                  <div class="bat-mini-fill" id="batMiniFill" style="width: 78%;"></div>
+                  <span class="bat-mini-pct" id="batMiniPct">78%</span>
+                </div>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" style="color: var(--text-secondary);">
+                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+                </svg>
+              </div>
+              <div class="node-kw" id="flowBatKw">1.33kW</div>
+              <div class="node-sub-val" id="flowBatVolt">53.50V</div>
+            </div>
+            <div class="node-tag-row">
+              <span class="node-tag">Battery</span>
+              <span class="node-gear" title="2x Parallel JK BMS Details">⚙</span>
+            </div>
+            <div class="battery-eta" id="flowBatEta">Charge: 2:18:40</div>
+          </div>
+
+          <!-- BOTTOM-RIGHT NODE: LOAD (PZEM-016 #2) -->
+          <div class="flow-node node-load" onclick="openDetailModal('load')">
+            <div class="node-circle load-ring" id="ringLoad">
+              <svg class="node-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M3 10.5L12 3l9 7.5"></path>
+                <path d="M5 9.5V20h14V9.5"></path>
+                <path d="M12.5 10.5L10 14.5h4l-2.5 4"></path>
+              </svg>
+              <div class="node-kw" id="flowLoadKw">0.47kW</div>
+              <div class="node-sub-val" id="flowLoadVolt">229.5V</div>
+            </div>
+            <div class="node-tag-row">
+              <span class="node-tag">Load</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="last-update-footer">
+          Last Update:<br />
+          <span id="liveTimestamp">--/--/---- --:--:--</span>
+        </div>
+      </section>
+
+      <!-- Quick Summary Cards (Also Clickable for Instant Drill-Down) -->
+      <section class="quick-cards-grid">
+        <div class="summary-card" onclick="openDetailModal('battery')">
+          <div class="summary-card-top">
+            <span>Battery Bank (260Ah)</span>
+            <span class="text-green" id="cardBatBadge">78%</span>
+          </div>
+          <div class="summary-card-val text-green" id="cardBatState">Charging</div>
+          <div class="summary-card-sub" id="cardBatSub">+24.80 A · 53.50 V · 202.8 Ah</div>
+        </div>
+
+        <div class="summary-card" onclick="openDetailModal('pv')">
+          <div class="summary-card-top">
+            <span>Solar PV (PZEM-017)</span>
+            <span>↗</span>
+          </div>
+          <div class="summary-card-val text-amber" id="cardPvVal">1840 W</div>
+          <div class="summary-card-sub" id="cardPvSub">118.4 V · 15.54 A · 6.42 kWh</div>
+        </div>
+
+        <div class="summary-card" onclick="openDetailModal('load')">
+          <div class="summary-card-top">
+            <span>AC Load (PZEM-016 #2)</span>
+            <span>↗</span>
+          </div>
+          <div class="summary-card-val text-purple" id="cardLoadVal">465 W</div>
+          <div class="summary-card-sub" id="cardLoadSub">229.5 V · 50.0 Hz · PF 0.91</div>
+        </div>
+
+        <div class="summary-card" onclick="openDetailModal('grid')">
+          <div class="summary-card-top">
+            <span>Grid In (PZEM-016 #1)</span>
+            <span>↗</span>
+          </div>
+          <div class="summary-card-val text-blue" id="cardGridVal">0 W</div>
+          <div class="summary-card-sub" id="cardGridSub">230.2 V · Standby / Off-Grid</div>
+        </div>
+      </section>
+
+      <!-- PV Generation Analytics Card (Daily, Weekly starting Sat, Monthly, Yearly) -->
+      <section class="pv-analytics-card" id="overviewPvAnalytics">
+        <div class="pv-analytics-header">
+          <div class="pv-analytics-title-wrap">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2.2">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+            <span class="pv-analytics-title">PV Generation</span>
+          </div>
+          <span class="week-start-badge" id="pvChartContextBadge">Week Starts: Saturday</span>
+        </div>
+
+        <div id="overviewPvChartHost"></div>
+      </section>
+    </main>
+
+    <!-- ======================================================================
+         TAB 2: DEVICE (RS485 Bus Health & ESP32 API Integration)
+         ====================================================================== -->
+    <section id="tab-device" class="tab-view">
+      <div class="section-card">
+        <div class="section-title">
+          <span>UART1 · PZEM Modbus RTU Bus (9600 bps)</span>
+          <span class="status-pill status-online">3 Online</span>
+        </div>
+        <div class="device-item" onclick="openDetailModal('grid')" style="cursor:pointer;">
+          <div>
+            <div class="device-name">PZEM-016 #1 · Grid AC Input</div>
+            <div class="device-meta">Modbus Addr: 0x01 · GPIO 25/26 · Poll: 500ms</div>
+          </div>
+          <span class="status-pill status-online">OK · 12ms</span>
+        </div>
+        <div class="device-item" onclick="openDetailModal('load')" style="cursor:pointer;">
+          <div>
+            <div class="device-name">PZEM-016 #2 · Inverter AC Load</div>
+            <div class="device-meta">Modbus Addr: 0x02 · GPIO 25/26 · Poll: 500ms</div>
+          </div>
+          <span class="status-pill status-online">OK · 14ms</span>
+        </div>
+        <div class="device-item" onclick="openDetailModal('pv')" style="cursor:pointer;">
+          <div>
+            <div class="device-name">PZEM-017 · Solar PV DC Shunt</div>
+            <div class="device-meta">Modbus Addr: 0x03 · Shunt: 100A/75mV · Isolated 5V</div>
+          </div>
+          <span class="status-pill status-online">OK · 15ms</span>
+        </div>
+      </div>
+
+      <div class="section-card">
+        <div class="section-title">
+          <span>UART2 · JK Inverter BMS RS485-2 (115200 bps)</span>
+          <span class="status-pill status-online">2 Parallel</span>
+        </div>
+        <div class="device-item" onclick="openDetailModal('battery')" style="cursor:pointer;">
+          <div>
+            <div class="device-name">JK-PB1A16S15P · Master Pack</div>
+            <div class="device-meta">DIP Addr: 0x00 · 16S 130Ah CALB · GPIO 16/17</div>
+          </div>
+          <span class="status-pill status-online">Active · Bal ON</span>
+        </div>
+        <div class="device-item" onclick="openDetailModal('battery')" style="cursor:pointer;">
+          <div>
+            <div class="device-name">JK-PB1A16S15P · Slave Pack 1</div>
+            <div class="device-meta">DIP Addr: 0x01 · 16S 130Ah CALB · RS485-1 Linked</div>
+          </div>
+          <span class="status-pill status-online">Active · Bal ON</span>
+        </div>
+      </div>
+
+      <div class="section-card">
+        <div class="section-title">
+          <span>ESP32 Controller & JSON Endpoint</span>
+          <button class="icon-btn" onclick="copyEsp32Schema()">Copy JSON Schema</button>
+        </div>
+        <div class="kv-list" style="margin-bottom:8px;">
+          <div class="kv-row"><span class="kv-key">Wi-Fi RSSI</span><span class="kv-val">-58 dBm (Strong)</span></div>
+          <div class="kv-row"><span class="kv-key">Free Heap RAM</span><span class="kv-val">184.2 KB</span></div>
+          <div class="kv-row"><span class="kv-key">API Polling Endpoint</span><span class="kv-val" id="activeEndpointText">/api/status (Demo)</span></div>
+        </div>
+        <pre class="code-box" id="jsonSchemaPreview"></pre>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         TAB 3: ALARM (Live Thresholds & Protection Events)
+         ====================================================================== -->
+    <section id="tab-alarm" class="tab-view">
+      <div class="section-card">
+        <div class="section-title">
+          <span>Active System Advisories</span>
+          <span class="status-pill status-warn">1 Notice</span>
+        </div>
+        <div class="device-item">
+          <div>
+            <div class="device-name">Active Cell Balancing Engaged (Master & Slave)</div>
+            <div class="device-meta">Master Delta: 4 mV (Cell 03 → Cell 06 @ 0.60 A) · Normal LiFePO4 top-balance behavior</div>
+          </div>
+          <span class="status-pill status-warn">Info</span>
+        </div>
+      </div>
+
+      <div class="section-card">
+        <div class="section-title">
+          <span>Protection Thresholds (JK BMS & PZEM)</span>
+          <span class="status-pill status-online">All Clear</span>
+        </div>
+        <div class="kv-list">
+          <div class="kv-row"><span class="kv-key">Cell Over-Voltage (OVP)</span><span class="kv-val text-green">3.650 V (OK)</span></div>
+          <div class="kv-row"><span class="kv-key">Cell Under-Voltage (UVP)</span><span class="kv-val text-green">2.800 V (OK)</span></div>
+          <div class="kv-row"><span class="kv-key">Max Cell Delta Limit</span><span class="kv-val text-green">30 mV (Current: 4 mV)</span></div>
+          <div class="kv-row"><span class="kv-key">MOSFET Over-Temp</span><span class="kv-val text-green">85.0 °C (Current: 31.5 °C)</span></div>
+          <div class="kv-row"><span class="kv-key">AC Load Overload Limit</span><span class="kv-val text-green">5000 W (Current: 465 W)</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         TAB 4: INFO (Hardware Architecture Summary)
+         ====================================================================== -->
+    <section id="tab-info" class="tab-view">
+      <div class="section-card">
+        <div class="section-title">
+          <span>System Hardware Specification</span>
+        </div>
+        <div class="kv-list">
+          <div class="kv-row"><span class="kv-key">MCU Core</span><span class="kv-val">ESP32-WROOM-32 Dual-Core</span></div>
+          <div class="kv-row"><span class="kv-key">Battery Topology</span><span class="kv-val">16S × 2 Parallel (51.2V 260Ah)</span></div>
+          <div class="kv-row"><span class="kv-key">Cell Chemistry</span><span class="kv-val">CALB LiFePO4 (13.31 kWh)</span></div>
+          <div class="kv-row"><span class="kv-key">BMS Units</span><span class="kv-val">2× JK Inverter BMS (DIP 0 & 1)</span></div>
+          <div class="kv-row"><span class="kv-key">AC Metering</span><span class="kv-val">2× Peacefair PZEM-016 (RS485)</span></div>
+          <div class="kv-row"><span class="kv-key">DC PV Metering</span><span class="kv-val">1× Peacefair PZEM-017 + Shunt</span></div>
+          <div class="kv-row"><span class="kv-key">Dashboard Build</span><span class="kv-val">v2.4.1 Offline-Ready Single File</span></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ========================================================================
+       DRILL-DOWN DETAIL MODAL (Opens when clicking PV, Grid, Battery, Load, Inverter)
+       ======================================================================== -->
+  <div class="modal-backdrop" id="detailModalBackdrop" onclick="closeDetailModal(event)">
+    <div class="detail-sheet" id="detailSheetContent" onclick="event.stopPropagation()">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <div>
+          <div class="sheet-title" id="modalTitle">Details</div>
+          <div class="sheet-subtitle" id="modalSubtitle">Live telemetry</div>
+        </div>
+        <button class="close-btn" onclick="closeDetailModal()" aria-label="Close">✕</button>
+      </div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       ESP32 API / WEBSOCKET CONNECTION CONFIG MODAL
+       ======================================================================== -->
+  <div class="modal-backdrop" id="apiModalBackdrop" onclick="closeApiModal(event)">
+    <div class="detail-sheet" onclick="event.stopPropagation()">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <div>
+          <div class="sheet-title">ESP32 Live Data Connection</div>
+          <div class="sheet-subtitle">Connect directly to your ESP32 HTTP JSON endpoint</div>
+        </div>
+        <button class="close-btn" onclick="closeApiModal()" aria-label="Close">✕</button>
+      </div>
+      <div>
+        <label style="font-size:13px;font-weight:700;">ESP32 JSON Endpoint URL</label>
+        <input type="text" id="apiUrlInput" class="input-field" placeholder="http://192.168.1.150/api/status or /api/status" />
+        <p style="font-size:12px;color:var(--text-secondary);margin-bottom:14px;">
+          When hosted directly inside ESP32 LittleFS/SPIFFS, enter <code>/api/status</code>. Leave blank to use built-in live telemetry simulation.
+        </p>
+        <div style="display:flex;gap:10px;justify-content:flex-end;">
+          <button class="icon-btn" onclick="resetToDemoMode()">Use Demo Mode</button>
+          <button class="btn-primary" onclick="saveApiEndpoint()">Save & Connect</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-banner" id="toastBanner">Copied to clipboard</div>
+
+  <!-- ========================================================================
+       APPLICATION LOGIC & TELEMETRY ENGINE
+       ======================================================================== -->
+  <script>
+    // 1. State & Telemetry Model (Matches 2x PZEM-016 + 1x PZEM-017 + 2x JK BMS)
+    const state = {
+      theme: localStorage.getItem('ems_theme') || 'light',
+      emsOn: true,
+      scenario: 'solar_charge',
+      activeModal: null,
+      selectedPack: 'master', // 'master' (DIP 0) or 'slave' (DIP 1)
+      pvTimeframe: 'weekly', // 'daily' | 'weekly' | 'monthly' | 'yearly'
+      pvSelectedIndex: { daily: 6, weekly: 6, monthly: 10, yearly: 11 }, // Default to current hour/Friday Dec 11/Dec
+     apiUrl: localStorage.getItem('ems_api_url') || 'https://diy-solar-monitor-default-rtdb.asia-southeast1.firebasedatabase.app/ems/live.json',
+      data: {
+        pv: {
+          powerW: 1840,
+          voltageV: 118.4,
+          currentA: 15.54,
+          maxKwToday: 1.92,
+          dailyKwh: 6.42,
+          maxKwhHistory: 9.85,
+          totalKwh: 2955.6,
+          history: [120, 480, 960, 1420, 1780, 1920, 1840]
+        },
+        pvHistory: {
+          // Hourly curve 06:00 - 18:00 (Today: Friday, Dec 11)
+          daily: [
+            { label: '06:00', kwh: 0.08, kw: 0.14 },
+            { label: '07:00', kwh: 0.32, kw: 0.45 },
+            { label: '08:00', kwh: 0.78, kw: 0.92 },
+            { label: '09:00', kwh: 1.35, kw: 1.41 },
+            { label: '10:00', kwh: 1.72, kw: 1.78 },
+            { label: '11:00', kwh: 1.88, kw: 1.92 },
+            { label: '12:00', kwh: 1.84, kw: 1.90, isToday: true },
+            { label: '13:00', kwh: 1.65, kw: 1.75 },
+            { label: '14:00', kwh: 1.38, kw: 1.48 },
+            { label: '15:00', kwh: 0.96, kw: 1.08 },
+            { label: '16:00', kwh: 0.52, kw: 0.64 },
+            { label: '17:00', kwh: 0.19, kw: 0.25 },
+            { label: '18:00', kwh: 0.03, kw: 0.05 }
+          ],
+          // Strictly ordered starting on Saturday: Sat Dec 5 -> Fri Dec 11
+          weekly: [
+            { label: 'Sat', fullDate: 'Sat, Dec 5 (Day 1)', kwh: 8.45, kw: 1.96, isWeekStart: true },
+            { label: 'Sun', fullDate: 'Sun, Dec 6', kwh: 7.92, kw: 1.88 },
+            { label: 'Mon', fullDate: 'Mon, Dec 7', kwh: 6.15, kw: 1.64 },
+            { label: 'Tue', fullDate: 'Tue, Dec 8', kwh: 9.10, kw: 2.04 },
+            { label: 'Wed', fullDate: 'Wed, Dec 9', kwh: 8.74, kw: 1.98 },
+            { label: 'Thu', fullDate: 'Thu, Dec 10', kwh: 7.38, kw: 1.82 },
+            { label: 'Fri', fullDate: 'Fri, Dec 11 (Today)', kwh: 6.42, kw: 1.92, isToday: true }
+          ],
+          // December 1-31 (Dec 1-11 recorded, Dec 12-31 projected/0)
+          monthly: [
+            { label: '1', fullDate: 'Dec 1 (Tue)', kwh: 7.80, kw: 1.85 },
+            { label: '2', fullDate: 'Dec 2 (Wed)', kwh: 8.20, kw: 1.91 },
+            { label: '3', fullDate: 'Dec 3 (Thu)', kwh: 6.95, kw: 1.74 },
+            { label: '4', fullDate: 'Dec 4 (Fri)', kwh: 8.60, kw: 1.95 },
+            { label: '5', fullDate: 'Dec 5 (Sat · Wk Start)', kwh: 8.45, kw: 1.96, isWeekStart: true },
+            { label: '6', fullDate: 'Dec 6 (Sun)', kwh: 7.92, kw: 1.88 },
+            { label: '7', fullDate: 'Dec 7 (Mon)', kwh: 6.15, kw: 1.64 },
+            { label: '8', fullDate: 'Dec 8 (Tue)', kwh: 9.10, kw: 2.04 },
+            { label: '9', fullDate: 'Dec 9 (Wed)', kwh: 8.74, kw: 1.98 },
+            { label: '10', fullDate: 'Dec 10 (Thu)', kwh: 7.38, kw: 1.82 },
+            { label: '11', fullDate: 'Dec 11 (Fri · Today)', kwh: 6.42, kw: 1.92, isToday: true },
+            { label: '12', fullDate: 'Dec 12 (Sat · Wk Start)', kwh: 0, kw: 0, isWeekStart: true },
+            { label: '13', fullDate: 'Dec 13 (Sun)', kwh: 0, kw: 0 },
+            { label: '14', fullDate: 'Dec 14 (Mon)', kwh: 0, kw: 0 },
+            { label: '15', fullDate: 'Dec 15 (Tue)', kwh: 0, kw: 0 },
+            { label: '16', fullDate: 'Dec 16 (Wed)', kwh: 0, kw: 0 },
+            { label: '17', fullDate: 'Dec 17 (Thu)', kwh: 0, kw: 0 },
+            { label: '18', fullDate: 'Dec 18 (Fri)', kwh: 0, kw: 0 },
+            { label: '19', fullDate: 'Dec 19 (Sat · Wk Start)', kwh: 0, kw: 0, isWeekStart: true },
+            { label: '20', fullDate: 'Dec 20 (Sun)', kwh: 0, kw: 0 },
+            { label: '21', fullDate: 'Dec 21 (Mon)', kwh: 0, kw: 0 },
+            { label: '22', fullDate: 'Dec 22 (Tue)', kwh: 0, kw: 0 },
+            { label: '23', fullDate: 'Dec 23 (Wed)', kwh: 0, kw: 0 },
+            { label: '24', fullDate: 'Dec 24 (Thu)', kwh: 0, kw: 0 },
+            { label: '25', fullDate: 'Dec 25 (Fri)', kwh: 0, kw: 0 },
+            { label: '26', fullDate: 'Dec 26 (Sat · Wk Start)', kwh: 0, kw: 0, isWeekStart: true },
+            { label: '27', fullDate: 'Dec 27 (Sun)', kwh: 0, kw: 0 },
+            { label: '28', fullDate: 'Dec 28 (Mon)', kwh: 0, kw: 0 },
+            { label: '29', fullDate: 'Dec 29 (Tue)', kwh: 0, kw: 0 },
+            { label: '30', fullDate: 'Dec 30 (Wed)', kwh: 0, kw: 0 },
+            { label: '31', fullDate: 'Dec 31 (Thu)', kwh: 0, kw: 0 }
+          ],
+          // 12-Month Yield (Jan - Dec 2026)
+          yearly: [
+            { label: 'Jan', fullDate: 'January 2026', kwh: 218.4, kw: 1.95 },
+            { label: 'Feb', fullDate: 'February 2026', kwh: 234.0, kw: 2.02 },
+            { label: 'Mar', fullDate: 'March 2026', kwh: 286.5, kw: 2.15 },
+            { label: 'Apr', fullDate: 'April 2026', kwh: 302.1, kw: 2.20 },
+            { label: 'May', fullDate: 'May 2026', kwh: 294.8, kw: 2.18 },
+            { label: 'Jun', fullDate: 'June 2026', kwh: 248.2, kw: 2.05 },
+            { label: 'Jul', fullDate: 'July 2026', kwh: 239.6, kw: 2.01 },
+            { label: 'Aug', fullDate: 'August 2026', kwh: 256.4, kw: 2.08 },
+            { label: 'Sep', fullDate: 'September 2026', kwh: 268.9, kw: 2.11 },
+            { label: 'Oct', fullDate: 'October 2026', kwh: 274.2, kw: 2.10 },
+            { label: 'Nov', fullDate: 'November 2026', kwh: 246.8, kw: 1.99 },
+            { label: 'Dec', fullDate: 'December 2026 (MTD)', kwh: 85.71, kw: 2.04, isToday: true }
+          ]
+        },
+        grid: {
+          powerW: 0,
+          va: 0,
+          voltageV: 230.2,
+          currentA: 0.0,
+          freqHz: 50.0,
+          pf: 1.00,
+          dailyKwh: 0.45,
+          totalKwh: 128.4,
+          status: 'Standby (Off-Grid)'
+        },
+        load: {
+          powerW: 465,
+          va: 510,
+          voltageV: 229.5,
+          currentA: 2.22,
+          freqHz: 50.0,
+          pf: 0.91,
+          maxKw: 2.45,
+          totalKwh: 348.2,
+          avgDailyKwh: 5.80
+        },
+        battery: {
+          totalCapacityAh: 260,
+          soc: 78,
+          voltageV: 53.50,
+          currentA: 24.80, // + = Charging, - = Discharging
+          powerW: 1326.8,
+          remAh: 202.8,
+          etaText: 'Charge: 2:18:40',
+          packs: {
+            master: {
+              name: 'MASTER PACK (130AH · DIP 0)',
+              soc: 78,
+              voltageV: 53.50,
+              currentA: 12.50,
+              powerW: 669,
+              remAh: 101.4,
+              balActive: true,
+              balCurrentA: 0.60,
+              mosTemp: 31.5,
+              temp1: 28.4,
+              temp2: 28.6,
+              cells: [
+                3.343, 3.344, 3.346, 3.343, 3.344, 3.342, 3.344, 3.345,
+                3.344, 3.343, 3.345, 3.344, 3.343, 3.344, 3.344, 3.345
+              ]
+            },
+            slave: {
+              name: 'SLAVE PACK 1 (130AH · DIP 1)',
+              soc: 78,
+              voltageV: 53.49,
+              currentA: 12.30,
+              powerW: 658,
+              remAh: 101.4,
+              balActive: true,
+              balCurrentA: 0.58,
+              mosTemp: 31.1,
+              temp1: 28.1,
+              temp2: 28.3,
+              cells: [
+                3.342, 3.343, 3.344, 3.345, 3.343, 3.343, 3.341, 3.344,
+                3.343, 3.344, 3.343, 3.344, 3.343, 3.342, 3.344, 3.343
+              ]
+            }
+          }
+        }
+      }
+    };
+
+    // 2. Theme Initialization & Switching
+    function applyTheme(theme) {
+      if (theme === 'dark') {
+        document.body.classList.add('dark-theme');
+        document.getElementById('themeIcon').textContent = '☀️';
+      } else {
+        document.body.classList.remove('dark-theme');
+        document.getElementById('themeIcon').textContent = '🌙';
+      }
+      localStorage.setItem('ems_theme', theme);
+    }
+
+    document.getElementById('themeToggleBtn').addEventListener('click', () => {
+      state.theme = state.theme === 'light' ? 'dark' : 'light';
+      applyTheme(state.theme);
+    });
+    applyTheme(state.theme);
+
+    // 3. Top Navigation Tabs Logic
+    document.querySelectorAll('.nav-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.nav-tab').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const target = btn.dataset.tab;
+        document.querySelectorAll('.tab-view').forEach(view => view.classList.remove('active'));
+        document.getElementById(`tab-${target}`).classList.add('active');
+      });
+    });
+
+    // 4. EMS ON/OFF & Scenario Selector
+    document.getElementById('emsOnOffToggle').addEventListener('click', () => {
+      state.emsOn = !state.emsOn;
+      document.getElementById('emsPowerState').textContent = state.emsOn ? 'ON' : 'OFF';
+      showToast(`EMS Real-time Control: ${state.emsOn ? 'ON' : 'OFF'}`);
+    });
+
+    document.getElementById('simScenarioSelect').addEventListener('change', (e) => {
+      state.scenario = e.target.value;
+      applyScenarioPreset(state.scenario);
+      renderAll();
+    });
+
+    function applyScenarioPreset(mode) {
+      const d = state.data;
+      if (mode === 'solar_charge') {
+        d.pv.powerW = 1840; d.pv.voltageV = 118.4; d.pv.currentA = 15.54;
+        d.grid.powerW = 0; d.grid.va = 0; d.grid.currentA = 0; d.grid.status = 'Standby (Off-Grid)';
+        d.load.powerW = 465; d.load.va = 510; d.load.currentA = 2.22;
+        d.battery.soc = 78; d.battery.voltageV = 53.50; d.battery.currentA = 24.80; d.battery.powerW = 1326.8;
+        d.battery.remAh = 202.8; d.battery.etaText = 'Charge: 2:18:40';
+        d.battery.packs.master.currentA = 12.50; d.battery.packs.master.powerW = 669;
+        d.battery.packs.slave.currentA = 12.30; d.battery.packs.slave.powerW = 658;
+      } else if (mode === 'discharge') {
+        d.pv.powerW = 0; d.pv.voltageV = 2.1; d.pv.currentA = 0.0;
+        d.grid.powerW = 0; d.grid.va = 0; d.grid.currentA = 0; d.grid.status = 'Standby (Off-Grid)';
+        d.load.powerW = 1120; d.load.va = 1210; d.load.currentA = 5.27;
+        d.battery.soc = 84; d.battery.voltageV = 52.45; d.battery.currentA = -22.60; d.battery.powerW = -1185.4;
+        d.battery.remAh = 218.4; d.battery.etaText = 'Discharge: 9:39:12';
+        d.battery.packs.master.currentA = -11.40; d.battery.packs.master.powerW = -598;
+        d.battery.packs.slave.currentA = -11.20; d.battery.packs.slave.powerW = -587;
+      } else if (mode === 'grid_bypass') {
+        d.pv.powerW = 180; d.pv.voltageV = 96.5; d.pv.currentA = 1.86;
+        d.grid.powerW = 1650; d.grid.va = 1710; d.grid.currentA = 7.42; d.grid.status = 'Active Import + Bypass';
+        d.load.powerW = 980; d.load.va = 1045; d.load.currentA = 4.55;
+        d.battery.soc = 42; d.battery.voltageV = 52.90; d.battery.currentA = 15.20; d.battery.powerW = 804.1;
+        d.battery.remAh = 109.2; d.battery.etaText = 'Charge: 9:54:00';
+        d.battery.packs.master.currentA = 7.65; d.battery.packs.master.powerW = 405;
+        d.battery.packs.slave.currentA = 7.55; d.battery.packs.slave.powerW = 399;
+      } else if (mode === 'idle') {
+        d.pv.powerW = 390; d.pv.voltageV = 112.0; d.pv.currentA = 3.48;
+        d.grid.powerW = 0; d.grid.va = 0; d.grid.currentA = 0; d.grid.status = 'Standby (Off-Grid)';
+        d.load.powerW = 390; d.load.va = 425; d.load.currentA = 1.85;
+        d.battery.soc = 95; d.battery.voltageV = 53.65; d.battery.currentA = 0.00; d.battery.powerW = 0;
+        d.battery.remAh = 247.0; d.battery.etaText = 'Float: 0:00:00';
+        d.battery.packs.master.currentA = 0.00; d.battery.packs.master.powerW = 0;
+        d.battery.packs.slave.currentA = 0.00; d.battery.packs.slave.powerW = 0;
+      }
+    }
+
+    // 5. Format kW cleanly like Image 1 ("0kW", "0.39kW", "1.84kW")
+    function formatKw(watts) {
+      const absW = Math.abs(watts);
+      if (absW < 10) return '0kW';
+      return `${(absW / 1000).toFixed(2)}kW`;
+    }
+
+    // 6. Render Main Overview Nodes & Summary Cards
+    function renderAll() {
+      const { pv, grid, load, battery } = state.data;
+
+      // Diagram Nodes
+      document.getElementById('flowPvKw').textContent = formatKw(pv.powerW);
+      document.getElementById('flowPvVolt').textContent = `${pv.voltageV.toFixed(1)}V`;
+      document.getElementById('ringPv').classList.toggle('active-ring', pv.powerW > 10);
+
+      document.getElementById('flowGridKw').textContent = formatKw(grid.powerW);
+      document.getElementById('flowGridVolt').textContent = `${grid.voltageV.toFixed(1)}V`;
+      document.getElementById('ringGrid').classList.toggle('active-ring', grid.powerW > 10);
+
+      document.getElementById('batMiniFill').style.width = `${battery.soc}%`;
+      document.getElementById('batMiniPct').textContent = `${battery.soc}%`;
+      document.getElementById('flowBatKw').textContent = formatKw(battery.powerW);
+      document.getElementById('flowBatVolt').textContent = `${battery.voltageV.toFixed(2)}V`;
+      document.getElementById('flowBatEta').textContent = battery.etaText;
+
+      document.getElementById('flowLoadKw').textContent = formatKw(load.powerW);
+      document.getElementById('flowLoadVolt').textContent = `${load.voltageV.toFixed(1)}V`;
+
+      // Active SVG Line Visibility
+      document.getElementById('pathPvActive').style.opacity = pv.powerW > 10 ? '1' : '0';
+      document.getElementById('pathGridActive').style.opacity = grid.powerW > 10 ? '1' : '0';
+      document.getElementById('pathBatActive').style.opacity = Math.abs(battery.powerW) > 10 ? '1' : '0';
+      document.getElementById('pathLoadActive').style.opacity = load.powerW > 10 ? '1' : '0';
+
+      // Quick Summary Cards
+      let batStateLabel = 'Standby';
+      if (battery.currentA > 0.5) batStateLabel = 'Charging';
+      else if (battery.currentA < -0.5) batStateLabel = 'Discharging';
+
+      document.getElementById('cardBatBadge').textContent = `${battery.soc}%`;
+      document.getElementById('cardBatState').textContent = `${batStateLabel} (${battery.soc}%)`;
+      const sign = battery.currentA > 0 ? '+' : '';
+      document.getElementById('cardBatSub').textContent = `${sign}${battery.currentA.toFixed(2)} A · ${battery.voltageV.toFixed(2)} V · ${battery.remAh.toFixed(1)} Ah`;
+
+      document.getElementById('cardPvVal').textContent = `${Math.round(pv.powerW)} W`;
+      document.getElementById('cardPvSub').textContent = `${pv.voltageV.toFixed(1)} V · ${pv.currentA.toFixed(2)} A · ${pv.dailyKwh.toFixed(2)} kWh`;
+
+      document.getElementById('cardLoadVal').textContent = `${Math.round(load.powerW)} W`;
+      document.getElementById('cardLoadSub').textContent = `${load.voltageV.toFixed(1)} V · ${load.freqHz.toFixed(1)} Hz · PF ${load.pf.toFixed(2)}`;
+
+      document.getElementById('cardGridVal').textContent = `${Math.round(grid.powerW)} W`;
+      document.getElementById('cardGridSub').textContent = `${grid.voltageV.toFixed(1)} V · ${grid.status}`;
+
+      // Render Overview PV Generation Analytics Chart
+      renderPvAnalyticsHosts();
+
+      // If a detail modal is currently open, refresh its contents seamlessly
+      if (state.activeModal) {
+        renderModalContent(state.activeModal);
+      }
+    }
+
+    // 6B. Interactive PV Generation Chart Builder (Daily, Weekly starting Sat, Monthly, Yearly)
+    function setPvTimeframe(tf) {
+      state.pvTimeframe = tf;
+      renderPvAnalyticsHosts();
+    }
+
+    function selectPvBar(tf, idx) {
+      state.pvSelectedIndex[tf] = idx;
+      renderPvAnalyticsHosts();
+    }
+
+    function renderPvAnalyticsHosts() {
+      const overviewHost = document.getElementById('overviewPvChartHost');
+      if (overviewHost) {
+        overviewHost.innerHTML = buildPvAnalyticsHtml('overview');
+      }
+      const modalHost = document.getElementById('modalPvChartHost');
+      if (modalHost) {
+        modalHost.innerHTML = buildPvAnalyticsHtml('modal');
+      }
+    }
+
+    function buildPvAnalyticsHtml(instanceId) {
+      const tf = state.pvTimeframe;
+      const series = state.data.pvHistory[tf] || [];
+      if (!series.length) return '';
+
+      // Single source of truth: sync today -> Monthly -> Yearly December -> Total kWh
+      const liveDailyKwh = state.data.pv.dailyKwh;
+      const weeklyArr = state.data.pvHistory.weekly;
+      const monthlyArr = state.data.pvHistory.monthly;
+      const yearlyArr = state.data.pvHistory.yearly;
+
+      if (weeklyArr && weeklyArr[6]) {
+        weeklyArr[6].kwh = liveDailyKwh;
+        weeklyArr[6].kw = state.data.pv.maxKwToday;
+      }
+      if (monthlyArr && monthlyArr[10]) {
+        monthlyArr[10].kwh = liveDailyKwh;
+        monthlyArr[10].kw = state.data.pv.maxKwToday;
+      }
+      if (monthlyArr && yearlyArr && yearlyArr[11]) {
+        const decMtd = monthlyArr.reduce((acc, d) => acc + d.kwh, 0);
+        yearlyArr[11].kwh = Number(decMtd.toFixed(2));
+        state.data.pv.totalKwh = Number(yearlyArr.reduce((acc, d) => acc + d.kwh, 0).toFixed(1));
+      }
+
+      const activeIdx = Math.min(series.length - 1, Math.max(0, state.pvSelectedIndex[tf] ?? 0));
+      const selectedItem = series[activeIdx];
+
+      // Calculate KPI Totals, Peaks & Averages
+      const nonZeroItems = series.filter(d => d.kwh > 0);
+      const totalYield = series.reduce((acc, d) => acc + d.kwh, 0);
+      const peakPower = Math.max(...series.map(d => d.kw), 0);
+      const peakYield = Math.max(...series.map(d => d.kwh), 0.1);
+      const avgYield = nonZeroItems.length ? (totalYield / nonZeroItems.length) : 0;
+
+      const avgLabel = tf === 'daily' ? 'Avg / Hr' : (tf === 'yearly' ? 'Monthly Avg' : 'Daily Avg');
+      const totalLabel = tf === 'daily' ? 'Today Yield' : (tf === 'weekly' ? 'Week Yield' : (tf === 'monthly' ? 'Month MTD' : 'Annual Yield'));
+
+      // Build SVG Chart (Line+Area for Daily, Interactive Bars for Weekly/Monthly/Yearly)
+      const svgW = 360;
+      const svgH = 180;
+      const padL = 34;
+      const padR = 10;
+      const padT = 16;
+      const padB = 26;
+      const plotW = svgW - padL - padR;
+      const plotH = svgH - padT - padB;
+
+      // Y-axis grid lines (0, 50%, 100%)
+      const maxVal = tf === 'daily'
+        ? Math.max(...series.map(d => d.kw), 0.5) * 1.12
+        : Math.max(peakYield, 1) * 1.15;
+
+      const yTicks = [0, maxVal * 0.5, maxVal];
+      const gridLinesHtml = yTicks.map(val => {
+        const y = padT + plotH - (val / maxVal) * plotH;
+        const unit = tf === 'daily' ? 'kW' : '';
+        return `
+          <line x1="${padL}" y1="${y.toFixed(1)}" x2="${svgW - padR}" y2="${y.toFixed(1)}"
+                stroke="var(--border-color)" stroke-dasharray="3,3" stroke-width="1" />
+          <text x="${padL - 5}" y="${(y + 3.5).toFixed(1)}" text-anchor="end"
+                font-size="9.5" fill="var(--text-muted)" font-family="var(--font-mono)">
+            ${val.toFixed(tf === 'yearly' ? 0 : 1)}${unit}
+          </text>
+        `;
+      }).join('');
+
+      let chartGraphicsHtml = '';
+
+      if (tf === 'daily') {
+        // Hourly Smooth Area + Line Chart + Interactive Hover/Tap Points
+        const coords = series.map((d, i) => {
+          const x = padL + (i / (series.length - 1)) * plotW;
+          const y = padT + plotH - (d.kw / maxVal) * plotH;
+          return { x, y, d, i };
+        });
+
+        const linePts = coords.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+        const areaPts = `${coords[0].x.toFixed(1)},${padT + plotH} ${linePts} ${coords[coords.length - 1].x.toFixed(1)},${padT + plotH}`;
+
+        const pointsHtml = coords.map(c => {
+          const isSel = c.i === activeIdx;
+          const showXLabel = c.i % 3 === 0 || c.i === coords.length - 1;
+          return `
+            <g class="chart-bar-hit" onclick="selectPvBar('daily', ${c.i})" onmouseenter="selectPvBar('daily', ${c.i})">
+              <rect x="${(c.x - 12).toFixed(1)}" y="${padT}" width="24" height="${plotH + padB}" fill="transparent" />
+              ${isSel ? `<line x1="${c.x.toFixed(1)}" y1="${padT}" x2="${c.x.toFixed(1)}" y2="${padT + plotH}" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="2,2" />` : ''}
+              <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${isSel ? 5.5 : 3}"
+                      fill="${isSel ? '#f59e0b' : 'var(--bg-card)'}" stroke="#f59e0b" stroke-width="2" />
+              ${showXLabel ? `
+                <text x="${c.x.toFixed(1)}" y="${svgH - 6}" text-anchor="middle"
+                      font-size="9.5" font-weight="${isSel ? '700' : '500'}"
+                      fill="${isSel ? 'var(--text-primary)' : 'var(--text-muted)'}">
+                  ${c.d.label}
+                </text>
+              ` : ''}
+            </g>
+          `;
+        }).join('');
+
+        chartGraphicsHtml = `
+          <defs>
+            <linearGradient id="pvAreaGrad_${instanceId}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.35" />
+              <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.02" />
+            </linearGradient>
+          </defs>
+          <polygon points="${areaPts}" fill="url(#pvAreaGrad_${instanceId})" />
+          <polyline points="${linePts}" fill="none" stroke="#f59e0b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+          ${pointsHtml}
+        `;
+      } else {
+        // Bar Chart for Weekly (Sat -> Fri), Monthly (1 -> 31), and Yearly (Jan -> Dec)
+        const slotW = plotW / series.length;
+        const barW = Math.max(4, Math.min(24, slotW * 0.64));
+
+        chartGraphicsHtml = series.map((d, i) => {
+          const xCenter = padL + i * slotW + slotW / 2;
+          const barH = d.kwh > 0 ? Math.max(4, (d.kwh / maxVal) * plotH) : 2;
+          const x = xCenter - barW / 2;
+          const y = padT + plotH - barH;
+          const isSel = i === activeIdx;
+
+          // Color highlights: Selected = bright amber, Saturday week-start = distinct gold border/tint, Today = emerald/amber
+          let fill = d.kwh > 0 ? '#f59e0b' : 'var(--border-color)';
+          if (isSel) fill = '#d97706';
+          else if (d.isToday && d.kwh > 0) fill = '#10b981';
+          else if (d.isWeekStart && d.kwh > 0) fill = '#fbbf24';
+
+          const dayNum = i + 1;
+          const showXLabel = tf !== 'monthly' || [1, 5, 10, 15, 20, 25, 31].includes(dayNum);
+
+          return `
+            <g class="chart-bar-hit" onclick="selectPvBar('${tf}', ${i})" onmouseenter="selectPvBar('${tf}', ${i})">
+              <rect x="${(padL + i * slotW).toFixed(1)}" y="${padT}" width="${slotW.toFixed(1)}" height="${plotH + padB}" fill="transparent" />
+              <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}"
+                    rx="${Math.min(4, barW / 2)}" fill="${fill}"
+                    opacity="${d.kwh > 0 ? (isSel ? '1' : '0.84') : '0.45'}" />
+              ${d.isWeekStart && tf === 'weekly' ? `
+                <circle cx="${xCenter.toFixed(1)}" cy="${(padT + 4).toFixed(1)}" r="2.5" fill="#d97706" />
+              ` : ''}
+              ${showXLabel ? `
+                <text x="${xCenter.toFixed(1)}" y="${svgH - 6}" text-anchor="middle"
+                      font-size="${tf === 'monthly' ? '8.5' : '10'}"
+                      font-weight="${isSel || d.isWeekStart || d.isToday ? '700' : '500'}"
+                      fill="${isSel ? 'var(--text-primary)' : (d.isWeekStart && tf === 'weekly' ? '#d97706' : 'var(--text-muted)')}">
+                  ${d.label}
+                </text>
+              ` : ''}
+            </g>
+          `;
+        }).join('');
+      }
+
+      const tooltipHeader = selectedItem.fullDate || `Today · ${selectedItem.label}`;
+      const tooltipMetricText = tf === 'daily'
+        ? `<span class="text-amber" style="font-weight:800;">${selectedItem.kw.toFixed(2)} kW</span> · <span>${selectedItem.kwh.toFixed(2)} kWh</span>`
+        : `<span class="text-amber" style="font-weight:800;">${selectedItem.kwh.toFixed(2)} kWh</span> · <span>Peak ${selectedItem.kw.toFixed(2)} kW</span>`;
+
+      return `
+        <div class="tf-tabs" role="tablist">
+          <button class="tf-btn ${tf === 'daily' ? 'active' : ''}" onclick="setPvTimeframe('daily')">Daily</button>
+          <button class="tf-btn ${tf === 'weekly' ? 'active' : ''}" onclick="setPvTimeframe('weekly')">Weekly</button>
+          <button class="tf-btn ${tf === 'monthly' ? 'active' : ''}" onclick="setPvTimeframe('monthly')">Monthly</button>
+          <button class="tf-btn ${tf === 'yearly' ? 'active' : ''}" onclick="setPvTimeframe('yearly')">Yearly</button>
+        </div>
+
+        <div class="pv-kpi-strip">
+          <div class="pv-kpi-pill">
+            <div class="pv-kpi-label">${totalLabel}</div>
+            <div class="pv-kpi-value text-amber">${totalYield.toFixed(tf === 'yearly' ? 1 : 2)} kWh</div>
+          </div>
+          <div class="pv-kpi-pill">
+            <div class="pv-kpi-label">Peak Power</div>
+            <div class="pv-kpi-value">${peakPower.toFixed(2)} kW</div>
+          </div>
+          <div class="pv-kpi-pill">
+            <div class="pv-kpi-label">${avgLabel}</div>
+            <div class="pv-kpi-value">${avgYield.toFixed(tf === 'yearly' ? 1 : 2)} kWh</div>
+          </div>
+        </div>
+
+        <div class="pv-chart-box">
+          <div class="pv-tooltip">
+            <span class="pv-tooltip-label">${tooltipHeader}</span>
+            <div class="pv-tooltip-metrics">${tooltipMetricText}</div>
+          </div>
+          <svg class="pv-svg-canvas" viewBox="0 0 ${svgW} ${svgH}" preserveAspectRatio="none">
+            ${gridLinesHtml}
+            ${chartGraphicsHtml}
+          </svg>
+        </div>
+      `;
+    }
+
+    // 7. Smooth SVG Path Particle Animation Engine
+    let animPhase = 0;
+    function animateFlowDots() {
+      animPhase = (animPhase + 0.008) % 1;
+      const { pv, grid, load, battery } = state.data;
+
+      moveDotAlongPath('dotPv', 'pathPvActive', pv.powerW > 10, animPhase, false);
+      moveDotAlongPath('dotGrid', 'pathGridActive', grid.powerW > 10, animPhase, false);
+      // Battery: if charging (currentA > 0), flow goes Inverter -> Battery (forward); if discharging (< 0), Battery -> Inverter (reverse)
+      moveDotAlongPath('dotBat', 'pathBatActive', Math.abs(battery.powerW) > 10, animPhase, battery.currentA < 0);
+      moveDotAlongPath('dotLoad', 'pathLoadActive', load.powerW > 10, animPhase, false);
+
+      requestAnimationFrame(animateFlowDots);
+    }
+
+    function moveDotAlongPath(dotId, pathId, isActive, phase, reverse) {
+      const dot = document.getElementById(dotId);
+      const path = document.getElementById(pathId);
+      if (!dot || !path) return;
+      if (!isActive) {
+        dot.style.display = 'none';
+        return;
+      }
+      dot.style.display = 'block';
+      const len = path.getTotalLength();
+      const t = reverse ? (1 - phase) : phase;
+      const pt = path.getPointAtLength(t * len);
+      dot.setAttribute('cx', pt.x);
+      dot.setAttribute('cy', pt.y);
+    }
+
+    // 8. Drill-Down Modal Renderer (Image 2 Detailed Telemetry)
+    function openDetailModal(type) {
+      state.activeModal = type;
+      renderModalContent(type);
+      document.getElementById('detailModalBackdrop').classList.add('open');
+    }
+
+    function closeDetailModal(e) {
+      if (e && e.target !== document.getElementById('detailModalBackdrop')) return;
+      state.activeModal = null;
+      document.getElementById('detailModalBackdrop').classList.remove('open');
+    }
+
+    function switchBatteryPack(packKey) {
+      state.selectedPack = packKey;
+      renderModalContent('battery');
+    }
+
+    function renderModalContent(type) {
+      const titleEl = document.getElementById('modalTitle');
+      const subEl = document.getElementById('modalSubtitle');
+      const bodyEl = document.getElementById('modalBody');
+      const { pv, grid, load, battery } = state.data;
+
+      if (type === 'pv') {
+        titleEl.textContent = 'Solar PV Input';
+        subEl.textContent = 'PZEM-017 DC Shunt · Modbus Addr 0x03';
+        bodyEl.innerHTML = `
+          <div class="hero-metric-box amber-tint">
+            <div class="hero-top-row">
+              <span>SOLAR PV INPUT</span>
+              <span>PZEM-017</span>
+            </div>
+            <div class="hero-big-val text-amber">${Math.round(pv.powerW)} W</div>
+            <div class="hero-sub-line">${pv.voltageV.toFixed(1)} V | ${pv.currentA.toFixed(2)} A</div>
+          </div>
+
+          <div class="kv-list">
+            <div class="kv-row"><span class="kv-key">Max. kW today:</span><span class="kv-val">${pv.maxKwToday.toFixed(2)} kW</span></div>
+            <div class="kv-row"><span class="kv-key">Daily kWh:</span><span class="kv-val">${pv.dailyKwh.toFixed(2)} kWh</span></div>
+            <div class="kv-row"><span class="kv-key">Max kWh in history:</span><span class="kv-val">${pv.maxKwhHistory.toFixed(2)} kWh</span></div>
+            <div class="kv-row"><span class="kv-key">Total kWh:</span><span class="kv-val">${pv.totalKwh.toFixed(1)} kWh</span></div>
+          </div>
+
+          <div class="kv-list" style="padding: 12px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+              <span style="font-size:12px;font-weight:700;color:var(--text-secondary);">PV GENERATION ANALYTICS</span>
+              <span class="week-start-badge">Week Starts: Saturday</span>
+            </div>
+            <div id="modalPvChartHost">
+              ${buildPvAnalyticsHtml('modal')}
+            </div>
+          </div>
+        `;
+      } else if (type === 'load') {
+        titleEl.textContent = 'Inverter AC Load';
+        subEl.textContent = 'PZEM-016 #2 · Modbus Addr 0x02';
+        bodyEl.innerHTML = `
+          <div class="hero-metric-box purple-tint">
+            <div class="hero-top-row">
+              <span>INVERTER AC LOAD</span>
+              <span>PZEM-016 #2</span>
+            </div>
+            <div class="hero-big-val text-purple">${Math.round(load.powerW)} W <span style="font-size:16px;font-weight:600;color:var(--text-secondary);">/ ${Math.round(load.va)} VA</span></div>
+            <div class="hero-sub-line">${load.voltageV.toFixed(1)} V | ${load.freqHz.toFixed(1)} Hz | PF ${load.pf.toFixed(2)}</div>
+          </div>
+
+          <div class="kv-list">
+            <div class="kv-row"><span class="kv-key">AC Current:</span><span class="kv-val">${load.currentA.toFixed(2)} A</span></div>
+            <div class="kv-row"><span class="kv-key">Power Factor:</span><span class="kv-val">${load.pf.toFixed(2)}</span></div>
+            <div class="kv-row"><span class="kv-key">Max kW:</span><span class="kv-val">${load.maxKw.toFixed(2)} kW</span></div>
+            <div class="kv-row"><span class="kv-key">Total kWh:</span><span class="kv-val">${load.totalKwh.toFixed(1)} kWh</span></div>
+            <div class="kv-row"><span class="kv-key">Avg. Daily kWh:</span><span class="kv-val">${load.avgDailyKwh.toFixed(2)} kWh</span></div>
+          </div>
+        `;
+      } else if (type === 'grid') {
+        titleEl.textContent = 'Grid AC Input';
+        subEl.textContent = 'PZEM-016 #1 · Modbus Addr 0x01';
+        bodyEl.innerHTML = `
+          <div class="hero-metric-box blue-tint">
+            <div class="hero-top-row">
+              <span>UTILITY GRID INPUT</span>
+              <span>PZEM-016 #1</span>
+            </div>
+            <div class="hero-big-val text-blue">${Math.round(grid.powerW)} W <span style="font-size:16px;font-weight:600;color:var(--text-secondary);">/ ${Math.round(grid.va)} VA</span></div>
+            <div class="hero-sub-line">${grid.voltageV.toFixed(1)} V | ${grid.freqHz.toFixed(1)} Hz | ${grid.status}</div>
+          </div>
+
+          <div class="kv-list">
+            <div class="kv-row"><span class="kv-key">Grid Current:</span><span class="kv-val">${grid.currentA.toFixed(2)} A</span></div>
+            <div class="kv-row"><span class="kv-key">Power Factor:</span><span class="kv-val">${grid.pf.toFixed(2)}</span></div>
+            <div class="kv-row"><span class="kv-key">Daily Grid Import:</span><span class="kv-val">${grid.dailyKwh.toFixed(2)} kWh</span></div>
+            <div class="kv-row"><span class="kv-key">Total Grid Import:</span><span class="kv-val">${grid.totalKwh.toFixed(1)} kWh</span></div>
+          </div>
+        `;
+      } else if (type === 'inverter') {
+        titleEl.textContent = 'Hybrid Inverter Hub';
+        subEl.textContent = 'Real-Time Energy Balance & Efficiency';
+        const netBalance = Math.round(pv.powerW + grid.powerW - load.powerW - battery.powerW);
+        bodyEl.innerHTML = `
+          <div class="hero-metric-box amber-tint">
+            <div class="hero-top-row">
+              <span>SYSTEM ENERGY BALANCE</span>
+              <span>EMS ${state.emsOn ? 'ACTIVE' : 'PAUSED'}</span>
+            </div>
+            <div class="hero-big-val text-amber">${formatKw(load.powerW + Math.max(0, battery.powerW))}</div>
+            <div class="hero-sub-line">Total Managed Power Throughput</div>
+          </div>
+
+          <div class="kv-list">
+            <div class="kv-row"><span class="kv-key">PV DC Input:</span><span class="kv-val text-amber">+${Math.round(pv.powerW)} W</span></div>
+            <div class="kv-row"><span class="kv-key">Grid AC Input:</span><span class="kv-val text-blue">+${Math.round(grid.powerW)} W</span></div>
+            <div class="kv-row"><span class="kv-key">Battery Net Flow:</span><span class="kv-val text-green">${battery.powerW >= 0 ? 'Charging ' : 'Discharging '}${Math.abs(Math.round(battery.powerW))} W</span></div>
+            <div class="kv-row"><span class="kv-key">Inverter AC Output:</span><span class="kv-val text-purple">${Math.round(load.powerW)} W</span></div>
+            <div class="kv-row"><span class="kv-key">Conversion Loss / Idle:</span><span class="kv-val">${Math.abs(netBalance)} W</span></div>
+          </div>
+        `;
+      } else if (type === 'battery') {
+        titleEl.textContent = 'Battery Bank (2× JK BMS)';
+        subEl.textContent = '16S × 2 Parallel · 260Ah CALB LiFePO4';
+
+        const pack = battery.packs[state.selectedPack];
+        const minV = Math.min(...pack.cells);
+        const maxV = Math.max(...pack.cells);
+        const minIdx = pack.cells.indexOf(minV);
+        const maxIdx = pack.cells.indexOf(maxV);
+        const deltaMv = Math.round((maxV - minV) * 1000);
+        const avgV = (pack.cells.reduce((a, b) => a + b, 0) / pack.cells.length);
+
+        let statusTitle = 'Standby';
+        if (battery.currentA > 0.5) statusTitle = 'Charging';
+        else if (battery.currentA < -0.5) statusTitle = 'Discharging';
+
+        const cellBarsHtml = pack.cells.map((v, idx) => {
+          const num = String(idx + 1).padStart(2, '0');
+          // Scale bar width nicely between 3.000V and 3.650V for clear visual contrast
+          const pct = Math.max(12, Math.min(100, ((v - 3.00) / (3.65 - 3.00)) * 100));
+          let barClass = 'cell-bar';
+          if (idx === maxIdx) barClass += ' cell-max';
+          else if (idx === minIdx) barClass += ' cell-min';
+
+          return `
+            <div class="cell-row">
+              <span class="cell-idx">${num}</span>
+              <div class="cell-track">
+                <div class="${barClass}" style="width:${pct.toFixed(1)}%;"></div>
+              </div>
+              <span class="cell-volt">${v.toFixed(3)} V</span>
+            </div>
+          `;
+        }).join('');
+
+        bodyEl.innerHTML = `
+          <!-- Total Bank Hero Box (Image 2 Top Card) -->
+          <div class="hero-metric-box green-tint">
+            <div class="hero-top-row">
+              <span>TOTAL BATTERY BANK (${battery.totalCapacityAh}AH)</span>
+              <span>16S × 2 PARALLEL</span>
+            </div>
+            <div class="hero-big-val text-green">${statusTitle} (${battery.soc}%)</div>
+            <div class="hero-sub-line">
+              ${battery.currentA.toFixed(2)} A | ${Math.abs(battery.powerW).toFixed(1)} W | ${battery.voltageV.toFixed(2)} V | Rem: ${battery.remAh.toFixed(1)} Ah
+            </div>
+          </div>
+
+          <!-- Pack Switcher (Master DIP 0 vs Slave DIP 1) -->
+          <div class="pack-switcher">
+            <button class="pack-tab-btn ${state.selectedPack === 'master' ? 'active' : ''}" onclick="switchBatteryPack('master')">
+              Master Pack (DIP 0)
+            </button>
+            <button class="pack-tab-btn ${state.selectedPack === 'slave' ? 'active' : ''}" onclick="switchBatteryPack('slave')">
+              Slave Pack 1 (DIP 1)
+            </button>
+          </div>
+
+          <!-- Selected Pack Summary -->
+          <div class="hero-metric-box">
+            <div class="hero-top-row">
+              <span>${pack.name}</span>
+              <span>${pack.soc}%</span>
+            </div>
+            <div class="hero-big-val text-green" style="font-size:22px;">
+              ${pack.voltageV.toFixed(2)} V <span style="font-size:15px;color:var(--text-secondary);">| ${pack.currentA.toFixed(2)} A (${Math.abs(pack.powerW)} W)</span>
+            </div>
+            <div class="hero-sub-line">
+              Rem: ${pack.remAh.toFixed(1)} Ah · Delta: ${deltaMv} mV · Bal: <span class="text-green" style="font-weight:700;">${pack.balActive ? `Active (${pack.balCurrentA.toFixed(2)} A)` : 'OFF'}</span>
+            </div>
+          </div>
+
+          <!-- Balancing & Temperature Key-Values (Image 2 Middle Section) -->
+          <div class="kv-list">
+            <div class="kv-row">
+              <span class="kv-key">Active Balancing:</span>
+              <span class="kv-val text-green">${pack.balActive ? `ON · ${pack.balCurrentA.toFixed(2)} A` : 'OFF'}</span>
+            </div>
+            <div class="kv-row">
+              <span class="kv-key">Balance Transfer:</span>
+              <span class="kv-val">Cell ${String(maxIdx + 1).padStart(2, '0')} (${maxV.toFixed(3)}V) → Cell ${String(minIdx + 1).padStart(2, '0')} (${minV.toFixed(3)}V)</span>
+            </div>
+            <div class="kv-row">
+              <span class="kv-key">Min / Max Cell:</span>
+              <span class="kv-val">${minV.toFixed(3)} V / ${maxV.toFixed(3)} V</span>
+            </div>
+            <div class="kv-row">
+              <span class="kv-key">MOSFET Temp:</span>
+              <span class="kv-val">${pack.mosTemp.toFixed(1)} °C</span>
+            </div>
+            <div class="kv-row">
+              <span class="kv-key">Battery Temp 1 / 2:</span>
+              <span class="kv-val">${pack.temp1.toFixed(1)} °C / ${pack.temp2.toFixed(1)} °C</span>
+            </div>
+          </div>
+
+          <!-- 16S Cell Voltages Bar Chart (Image 2 Bottom Section) -->
+          <div class="cells-panel">
+            <div class="cells-header">
+              <span>16S CELL VOLTAGES</span>
+              <span>AVG ${avgV.toFixed(3)} V</span>
+            </div>
+            ${cellBarsHtml}
+          </div>
+        `;
+      }
+    }
+
+    function buildSparklineSvg(values, color) {
+      const w = 320, h = 64, pad = 6;
+      const max = Math.max(...values, 100);
+      const min = 0;
+      const pts = values.map((val, i) => {
+        const x = pad + (i / (values.length - 1)) * (w - pad * 2);
+        const y = h - pad - ((val - min) / (max - min)) * (h - pad * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+      return `
+        <svg width="100%" height="64" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+          <polyline fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${pts}" />
+        </svg>
+      `;
+    }
+
+    // 9. Live Clock & Subtle Sensor Jitter / API Polling Loop
+    function updateTimestamp() {
+      const now = new Date();
+      const dd = String(now.getDate()).padStart(2, '0');
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const yyyy = now.getFullYear();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const min = String(now.getMinutes()).padStart(2, '0');
+      const ss = String(now.getSeconds()).padStart(2, '0');
+      document.getElementById('liveTimestamp').textContent = `${dd}/${mm}/${yyyy} ${hh}:${min}:${ss} (Local)`;
+    }
+
+async function pollTelemetry() {
+  const endpoint = state.apiUrl || 'https://diy-solar-monitor-default-rtdb.asia-southeast1.firebasedatabase.app/ems/live.json';
+  try {
+    const res = await fetch(endpoint, { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const raw = await res.json();
+    const json = raw?.ems?.live ?? raw;
+
+    if (json?.pv) Object.assign(state.data.pv, json.pv);
+    if (json?.pvHistory) Object.assign(state.data.pvHistory, json.pvHistory);
+    if (json?.grid) Object.assign(state.data.grid, json.grid);
+    if (json?.load) Object.assign(state.data.load, json.load);
+    if (json?.battery) {
+      const { packs, ...batRest } = json.battery;
+      Object.assign(state.data.battery, batRest);
+      if (packs?.master) Object.assign(state.data.battery.packs.master, packs.master);
+      if (packs?.slave) Object.assign(state.data.battery.packs.slave, packs.slave);
+    }
+
+    document.getElementById('dataSourceLabel').textContent = 'Firebase Live';
+    document.getElementById('connDot').style.background = 'var(--accent-green)';
+    renderAll();
+  } catch (err) {
+    document.getElementById('dataSourceLabel').textContent = 'Reconnecting...';
+    document.getElementById('connDot').style.background = 'var(--accent-amber)';
+  }
+}
+
+
+    // 10. ESP32 API Configuration Modal & JSON Schema Copy
+    const sampleEsp32Schema = {
+      pv: { powerW: 1840, voltageV: 118.4, currentA: 15.54, dailyKwh: 6.42, totalKwh: 2955.6 },
+      pvHistory: {
+        daily: [{ label: "06:00", kwh: 0.08, kw: 0.14 }],
+        weekly: [{ label: "Sat", fullDate: "Sat, Dec 5", kwh: 8.45, kw: 1.96, isWeekStart: true }],
+        monthly: [{ label: "1", kwh: 7.80, kw: 1.85 }],
+        yearly: [{ label: "Jan", kwh: 218.4, kw: 1.95 }]
+      },
+      grid: { powerW: 0, va: 0, voltageV: 230.2, freqHz: 50.0, pf: 1.0 },
+      load: { powerW: 465, va: 510, voltageV: 229.5, freqHz: 50.0, pf: 0.91 },
+      battery: {
+        soc: 78, voltageV: 53.50, currentA: 24.80, powerW: 1326.8, remAh: 202.8,
+        packs: {
+          master: { soc: 78, voltageV: 53.50, currentA: 12.50, mosTemp: 31.5, cells: [3.343, 3.344, 3.346] },
+          slave: { soc: 78, voltageV: 53.49, currentA: 12.30, mosTemp: 31.1, cells: [3.342, 3.343, 3.344] }
+        }
+      }
+    };
+    document.getElementById('jsonSchemaPreview').textContent = JSON.stringify(sampleEsp32Schema, null, 2);
+
+    document.getElementById('apiConfigBtn').addEventListener('click', () => {
+      document.getElementById('apiUrlInput').value = state.apiUrl;
+      document.getElementById('apiModalBackdrop').classList.add('open');
+    });
+
+    function closeApiModal(e) {
+      if (e && e.target !== document.getElementById('apiModalBackdrop')) return;
+      document.getElementById('apiModalBackdrop').classList.remove('open');
+    }
+
+    function saveApiEndpoint() {
+      const val = document.getElementById('apiUrlInput').value.trim();
+      state.apiUrl = val;
+      localStorage.setItem('ems_api_url', val);
+      document.getElementById('dataSourceLabel').textContent = val ? 'ESP32 Live' : 'Demo Live';
+      document.getElementById('activeEndpointText').textContent = val || '/api/status (Demo)';
+      closeApiModal();
+      showToast(val ? `Connected to ${val}` : 'Switched to Demo Mode');
+    }
+
+    function resetToDemoMode() {
+      document.getElementById('apiUrlInput').value = '';
+      saveApiEndpoint();
+    }
+
+    function copyEsp32Schema() {
+      const text = document.getElementById('jsonSchemaPreview').textContent;
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast('ESP32 JSON Schema copied');
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toastBanner');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 2400);
+    }
+
+    // Boot Application
+window.addEventListener('DOMContentLoaded', () => {
+  if (state.apiUrl) {
+    document.getElementById('dataSourceLabel').textContent = 'Firebase Live';
+    document.getElementById('activeEndpointText').textContent = state.apiUrl;
+  }
+  updateTimestamp();
+  renderAll();
+  requestAnimationFrame(animateFlowDots);
+  pollTelemetry(); // Fetch live Firebase data immediately on open
+  setInterval(updateTimestamp, 1000);
+  setInterval(pollTelemetry, 2000); // Then keep refreshing every 2 seconds
+});
+
+  </script>
+</body>
+</html>
